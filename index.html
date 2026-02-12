@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>School Marketplace Pro - Verified Only</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background-color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .custom-shadow {
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
+        }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .active-tab { background-color: #2563eb; color: white; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.4); }
+        .chat-open { transform: translateY(0); opacity: 1; }
+        .chat-closed { transform: translateY(100%); opacity: 0; pointer-events: none; }
+        .blur-overlay { backdrop-filter: blur(8px); background: rgba(255,255,255,0.7); }
+    </style>
+</head>
+<body class="pb-24">
+
+    <!-- Verification Overlay (Locks App until Verified) -->
+    <div id="authOverlay" class="fixed inset-0 z-[200] bg-white flex flex-col items-center justify-center p-6 text-center">
+        <div class="max-w-md w-full">
+            <h1 class="text-3xl font-bold text-blue-600 mb-2">ยืนยันตัวตนนักเรียน</h1>
+            <p class="text-gray-500 mb-8">กรุณากรอกข้อมูลเพื่อขอสิทธิ์เข้าใช้งานระบบ Marketplace</p>
+            
+            <form id="verifyForm" onsubmit="handleVerification(event)" class="space-y-4 text-left">
+                <div>
+                    <label class="text-sm font-medium text-gray-700">รหัสนักเรียน (5 หลัก)</label>
+                    <input required id="studentId" type="text" maxlength="5" placeholder="เช่น 12345" class="w-full bg-gray-100 p-4 rounded-2xl border-none outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-700">ชื่อ-นามสกุล</label>
+                    <input required id="fullName" type="text" placeholder="ระบุชื่อจริง" class="w-full bg-gray-100 p-4 rounded-2xl border-none outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="border-2 border-dashed border-gray-300 rounded-2xl p-6 text-center cursor-pointer hover:border-blue-500 transition-colors" onclick="document.getElementById('facePhoto').click()">
+                    <input type="file" id="facePhoto" class="hidden" accept="image/*" required>
+                    <div id="photoPreview" class="text-gray-400">
+                        <span class="text-4xl block mb-2">📸</span>
+                        <p class="text-xs">อัปโหลดรูปถ่ายหน้าคุณคู่กับบัตรนักเรียน</p>
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold text-lg shadow-lg active:scale-95 transition-all">ส่งคำขออนุมัติ</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Waiting Approval Screen -->
+    <div id="waitingScreen" class="fixed inset-0 z-[201] bg-white hidden flex flex-col items-center justify-center p-6 text-center">
+        <div class="text-7xl mb-6">⏳</div>
+        <h2 class="text-2xl font-bold text-gray-800 mb-2">รอการอนุมัติจากแอดมิน</h2>
+        <p class="text-gray-500 mb-8 leading-relaxed">ข้อมูลของคุณถูกส่งให้แอดมินแล้ว<br>ระบบจะเปิดให้ใช้งานเมื่อได้รับการยืนยัน</p>
+        <button onclick="simulateAdminApproval()" class="text-blue-500 font-medium underline">จำลองแอดมินกดอนุมัติ (เพื่อการทดสอบ)</button>
+    </div>
+
+    <!-- Main App Content -->
+    <div id="mainApp" class="hidden">
+        <!-- Header -->
+        <header class="bg-white sticky top-0 z-40 custom-shadow">
+            <div class="max-w-6xl mx-auto px-4 pt-4 pb-2">
+                <div class="flex justify-between items-center mb-4">
+                    <h1 class="text-2xl font-bold text-blue-600">SCHOOL<span class="text-orange-500">.</span>SHOP</h1>
+                    <div class="flex items-center gap-3">
+                        <span class="text-[10px] bg-green-100 text-green-600 px-2 py-1 rounded-full font-bold uppercase">Verified</span>
+                        <button onclick="toggleCart()" class="relative p-2 bg-gray-100 rounded-full">🛒<span id="cartCount" class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] w-5 h-5 flex items-center justify-center rounded-full font-bold">0</span></button>
+                    </div>
+                </div>
+                <!-- Search & Filters -->
+                <div id="search-container" class="relative mb-2">
+                    <input type="text" id="searchInput" oninput="handleSearch()" placeholder="ค้นหาสินค้า..." class="w-full bg-gray-100 rounded-2xl py-3 pl-12 pr-4 outline-none focus:ring-2 focus:ring-blue-500">
+                    <span class="absolute left-4 top-3.5 text-xl">🔍</span>
+                </div>
+                <div id="category-container" class="flex gap-3 overflow-x-auto py-3 hide-scrollbar">
+                    <button onclick="filterCategory('ทั้งหมด')" class="cat-btn active-tab whitespace-nowrap px-5 py-1.5 rounded-full text-sm font-medium">ทั้งหมด</button>
+                    <button onclick="filterCategory('ของกิน')" class="cat-btn bg-white border border-gray-200 whitespace-nowrap px-5 py-1.5 rounded-full text-sm font-medium">🍪 ของกิน</button>
+                    <button onclick="filterCategory('เครื่องเขียน')" class="cat-btn bg-white border border-gray-200 whitespace-nowrap px-5 py-1.5 rounded-full text-sm font-medium">📚 เครื่องเขียน</button>
+                    <button onclick="filterCategory('อุปกรณ์')" class="cat-btn bg-white border border-gray-200 whitespace-nowrap px-5 py-1.5 rounded-full text-sm font-medium">⚽ อุปกรณ์</button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-6xl mx-auto px-4 mt-6">
+            <section id="view-market" class="block">
+                <div id="productGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+                <div id="noResults" class="hidden text-center py-20 text-gray-500">📦 ไม่พบสินค้า</div>
+            </section>
+
+            <section id="view-sell" class="hidden">
+                <div class="bg-white rounded-3xl p-6 custom-shadow max-w-lg mx-auto">
+                    <h2 class="text-xl font-bold mb-6">ลงขายสินค้า ✨</h2>
+                    <form id="sellForm" onsubmit="handleNewSale(event)" class="space-y-4">
+                        <input required id="title" type="text" placeholder="ชื่อสินค้า" class="w-full bg-gray-50 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 border-none">
+                        <div class="grid grid-cols-2 gap-4">
+                            <input required id="price" type="number" placeholder="ราคา" class="w-full bg-gray-50 p-4 rounded-xl outline-none">
+                            <select id="category" class="w-full bg-gray-50 p-4 rounded-xl outline-none">
+                                <option>ของกิน</option><option>เครื่องเขียน</option><option>อุปกรณ์</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold shadow-lg">ลงประกาศ</button>
+                    </form>
+                </div>
+            </section>
+
+            <section id="view-profile" class="hidden">
+                <div class="bg-white rounded-3xl p-6 custom-shadow">
+                    <div class="flex items-center gap-4 mb-6">
+                        <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-2xl">👤</div>
+                        <div>
+                            <h3 id="profileName" class="text-xl font-bold">ชื่อนักเรียน</h3>
+                            <p id="profileId" class="text-sm text-gray-500 italic">รหัส: 00000</p>
+                        </div>
+                    </div>
+                    <div id="chatHistoryList" class="space-y-3 mb-8"></div>
+                    <hr class="mb-6">
+                    <div id="myProductsList" class="space-y-3"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Chat Overlay Window (Same as before but integrated) -->
+    <div id="chatWindow" class="fixed inset-0 bg-white z-[100] chat-closed transition-all duration-300 flex flex-col">
+        <div class="bg-white border-b p-4 flex items-center gap-4 shadow-sm">
+            <button onclick="closeChat()" class="p-2 text-2xl text-gray-400">←</button>
+            <div class="flex-1">
+                <h3 id="chatWith" class="font-bold">คนขาย</h3>
+                <p class="text-xs text-green-500">ออนไลน์</p>
+            </div>
+        </div>
+        <div id="messageList" class="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50"></div>
+        <div class="p-4 border-t bg-white flex gap-2">
+            <input type="text" id="chatInput" placeholder="พิมพ์..." class="flex-1 bg-gray-100 rounded-full px-4 py-2 outline-none">
+            <button onclick="sendMessage()" class="bg-blue-600 text-white w-10 h-10 rounded-full">></button>
+        </div>
+    </div>
+
+    <!-- Bottom Nav -->
+    <div id="bottomNav" class="fixed bottom-0 inset-x-0 bg-white border-t py-2 px-8 flex justify-between items-center z-50 hidden">
+        <button onclick="switchTab('market')" id="btn-market" class="flex flex-col items-center gap-1 text-blue-600"><span class="text-xl">🏠</span><span class="text-[10px] font-medium">หน้าหลัก</span></button>
+        <button onclick="switchTab('sell')" id="btn-sell" class="flex flex-col items-center gap-1 text-gray-400"><span class="text-xl">➕</span><span class="text-[10px] font-medium">ลงขาย</span></button>
+        <button onclick="switchTab('profile')" id="btn-profile" class="flex flex-col items-center gap-1 text-gray-400"><span class="text-xl">👤</span><span class="text-[10px] font-medium">โปรไฟล์</span></button>
+    </div>
+
+    <div id="toast" class="fixed top-8 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-full opacity-0 pointer-events-none transition-all duration-300 z-[300]">แจ้งเตือน</div>
+
+    <script>
+        // Data States
+        let userData = { isVerified: false, id: '', name: '' };
+        let products = [
+            { id: 1, category: "ของกิน", title: "บราวนี่โฮมเมด", price: 45, seller: "พี่มุก ม.6", sellerId: "s1" },
+            { id: 2, category: "เครื่องเขียน", title: "สมุดโน้ตปกหนัง", price: 89, seller: "น้องกาย ม.4", sellerId: "s2" }
+        ];
+        let chats = {};
+        let currentChatSellerId = null;
+        let currentCategory = 'ทั้งหมด';
+        let searchQuery = '';
+
+        // Authentication & Verification Logic
+        function handleVerification(e) {
+            e.preventDefault();
+            const id = document.getElementById('studentId').value;
+            const name = document.getElementById('fullName').value;
+            
+            if(id.length !== 5) {
+                showToast("❌ รหัสนักเรียนต้องมี 5 หลัก");
+                return;
+            }
+
+            userData.id = id;
+            userData.name = name;
+            
+            document.getElementById('authOverlay').classList.add('hidden');
+            document.getElementById('waitingScreen').classList.remove('hidden');
+            showToast("🚀 ส่งข้อมูลให้แอดมินแล้ว");
+        }
+
+        function simulateAdminApproval() {
+            userData.isVerified = true;
+            document.getElementById('waitingScreen').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+            document.getElementById('bottomNav').classList.remove('hidden');
+            
+            document.getElementById('profileName').innerText = userData.name;
+            document.getElementById('profileId').innerText = `รหัส: ${userData.id}`;
+            
+            renderProducts();
+            showToast("✅ ยินดีด้วย! คุณได้รับการอนุมัติแล้ว");
+        }
+
+        // Feature Logic (Market, Chat, Sell) - Simplified from previous version
+        function switchTab(view) {
+            ['view-market', 'view-sell', 'view-profile'].forEach(v => document.getElementById(v).classList.add('hidden'));
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+            
+            ['market', 'sell', 'profile'].forEach(b => {
+                const btn = document.getElementById(`btn-${b}`);
+                btn.classList.replace('text-blue-600', 'text-gray-400');
+            });
+            document.getElementById(`btn-${view}`).classList.replace('text-gray-400', 'text-blue-600');
+            
+            if(view === 'market') renderProducts();
+            if(view === 'profile') { renderMyShop(); renderChatList(); }
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('productGrid');
+            let filtered = products.filter(p => {
+                const mC = currentCategory === 'ทั้งหมด' || p.category === currentCategory;
+                const mS = p.title.toLowerCase().includes(searchQuery.toLowerCase());
+                return mC && mS;
+            });
+            grid.innerHTML = filtered.map(item => `
+                <div class="bg-white rounded-2xl overflow-hidden custom-shadow p-3">
+                    <div class="aspect-square bg-blue-50 rounded-xl mb-3 flex items-center justify-center text-3xl">${item.category === 'ของกิน' ? '🍪' : '📚'}</div>
+                    <h3 class="font-bold text-sm truncate">${item.title}</h3>
+                    <p class="text-blue-600 font-bold mb-3">฿${item.price}</p>
+                    <div class="flex gap-1">
+                        <button onclick="openChat('${item.sellerId}', '${item.seller}')" class="flex-1 bg-gray-100 py-2 rounded-lg text-xs font-bold">แชท</button>
+                        <button onclick="showToast('🛒 เพิ่มแล้ว')" class="flex-1 bg-blue-600 text-white py-2 rounded-lg text-xs font-bold">ซื้อ</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openChat(sid, sname) {
+            currentChatSellerId = sid;
+            document.getElementById('chatWith').innerText = sname;
+            if(!chats[sid]) chats[sid] = { name: sname, messages: [{text: "สอบถามได้ครับ", type: 'in'}] };
+            renderMessages();
+            document.getElementById('chatWindow').classList.replace('chat-closed', 'chat-open');
+        }
+
+        function closeChat() { document.getElementById('chatWindow').classList.replace('chat-open', 'chat-closed'); }
+
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            if(!input.value.trim()) return;
+            chats[currentChatSellerId].messages.push({text: input.value, type: 'out'});
+            input.value = "";
+            renderMessages();
+        }
+
+        function renderMessages() {
+            const list = document.getElementById('messageList');
+            list.innerHTML = chats[currentChatSellerId].messages.map(m => `
+                <div class="flex ${m.type === 'out' ? 'justify-end' : 'justify-start'}">
+                    <div class="${m.type === 'out' ? 'bg-blue-600 text-white' : 'bg-white text-gray-800'} px-4 py-2 rounded-2xl shadow-sm text-sm">${m.text}</div>
+                </div>
+            `).join('');
+            list.scrollTop = list.scrollHeight;
+        }
+
+        function renderChatList() {
+            const list = document.getElementById('chatHistoryList');
+            const keys = Object.keys(chats);
+            list.innerHTML = keys.length ? keys.map(k => `
+                <div onclick="openChat('${k}', '${chats[k].name}')" class="p-4 bg-gray-50 rounded-2xl flex justify-between items-center">
+                    <div><p class="font-bold text-sm">${chats[k].name}</p><p class="text-xs text-gray-500">คุยล่าสุดตอนนี้</p></div>
+                    <span class="text-xs text-blue-500 font-bold">เปิดแชท ></span>
+                </div>
+            `).join('') : '<p class="text-center text-gray-400 py-4 text-xs">ไม่มีแชท</p>';
+        }
+
+        function handleNewSale(e) {
+            e.preventDefault();
+            products.unshift({
+                id: Date.now(),
+                title: document.getElementById('title').value,
+                price: document.getElementById('price').value,
+                category: document.getElementById('category').value,
+                seller: userData.name,
+                sellerId: 'me'
+            });
+            showToast("📦 ลงขายเรียบร้อย!");
+            e.target.reset();
+            switchTab('market');
+        }
+
+        function renderMyShop() {
+            const list = document.getElementById('myProductsList');
+            const my = products.filter(p => p.sellerId === 'me');
+            list.innerHTML = my.length ? `<h4 class="font-bold mb-2">สินค้าของคุณ</h4>` + my.map(m => `
+                <div class="p-3 bg-gray-50 rounded-xl flex justify-between border italic text-sm"><span>${m.title}</span><span class="font-bold text-blue-600">฿${m.price}</span></div>
+            `).join('') : '';
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.opacity = "1";
+            setTimeout(() => t.style.opacity = "0", 2000);
+        }
+
+        function filterCategory(c) {
+            currentCategory = c;
+            document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active-tab'));
+            event.target.classList.add('active-tab');
+            renderProducts();
+        }
+
+        function handleSearch() {
+            searchQuery = document.getElementById('searchInput').value;
+            renderProducts();
+        }
+
+        // Image Preview Logic
+        document.getElementById('facePhoto').onchange = function(e) {
+            const reader = new FileReader();
+            reader.onload = function() {
+                document.getElementById('photoPreview').innerHTML = `<img src="${reader.result}" class="h-32 mx-auto rounded-lg shadow-sm">`;
+            }
+            reader.readAsDataURL(e.target.files[0]);
+        };
+    </script>
+</body>
+</html>
